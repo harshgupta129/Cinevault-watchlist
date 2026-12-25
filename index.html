@@ -390,6 +390,44 @@ select.st:focus{border-color:var(--ac)}
   .ob-card{padding:24px 18px}
   .ob-title{font-size:1.3rem}
 }
+/* ══ FIX: invisible toasts were sitting on top of the bottom nav and swallowing taps ══ */
+.toast{pointer-events:none}
+.nudge-toast{pointer-events:none;visibility:hidden}
+.nudge-toast.show{pointer-events:auto;visibility:visible}
+.bnav-btn{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+
+/* ══ CLOUD / ACCOUNT ══ */
+.hbtn.acct{display:flex;align-items:center;gap:6px}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:#555;flex-shrink:0}
+.sync-dot.ok{background:var(--fn-bd);box-shadow:0 0 6px rgba(37,194,100,.7)}
+.sync-dot.syncing{background:var(--ip-bd);animation:cvPulseDot 1s ease-in-out infinite}
+.sync-dot.error{background:#ff4d4d}
+.sync-dot.offline{background:#888}
+.sync-dot.idle{background:var(--tw-bd)}
+@keyframes cvPulseDot{0%,100%{opacity:1}50%{opacity:.25}}
+.modal input[type=email],.modal input[type=password],.modal input[type=url]{width:100%;padding:11px 13px;background:var(--sf2);border:1.5px solid var(--bd);border-radius:10px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:.9rem;outline:none;transition:border-color .2s;margin-bottom:10px}
+.modal input[type=email]:focus,.modal input[type=password]:focus,.modal input[type=url]:focus{border-color:var(--ac)}
+.modal #sbKey{margin-bottom:6px}
+.modal #sbUrl{margin-bottom:10px}
+.acct-seg{display:flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden;margin-bottom:14px}
+.acct-seg button{flex:1;padding:9px;background:transparent;border:none;color:var(--txm);font-family:'DM Sans',sans-serif;font-size:.82rem;font-weight:600;cursor:pointer}
+.acct-seg button.on{background:var(--sf2);color:var(--tx)}
+.acct-primary{width:100%;padding:12px;background:var(--ac);border:none;border-radius:10px;color:#000;font-weight:700;font-size:.9rem;font-family:'DM Sans',sans-serif;cursor:pointer}
+.acct-primary:disabled{opacity:.55}
+.acct-primary:active{transform:scale(.98)}
+.acct-link{background:none;border:none;color:var(--tw-tx);font-size:.78rem;font-family:'DM Sans',sans-serif;cursor:pointer;padding:8px 0}
+.acct-card{background:var(--sf2);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.acct-row{display:flex;justify-content:space-between;gap:12px;font-size:.8rem;margin-bottom:7px}
+.acct-row:last-child{margin-bottom:0}
+.acct-row span:first-child{color:var(--txm);flex-shrink:0}
+.acct-row span:last-child{text-align:right;word-break:break-word}
+.acct-msg{font-size:.76rem;line-height:1.55;color:var(--txm);margin-bottom:12px}
+.acct-err{font-size:.78rem;min-height:1.1em;margin:-2px 0 10px;color:#ff6a6a;line-height:1.4}
+details.acct-sql{margin-top:14px;border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+details.acct-sql summary{font-size:.8rem;font-weight:600;color:var(--txs);cursor:pointer}
+details.acct-sql ol{font-size:.76rem;color:var(--txm);line-height:1.6;padding-left:18px;margin:10px 0}
+pre.acct-pre{background:#000;border:1px solid var(--bd);border-radius:8px;padding:10px;font-size:.66rem;overflow-x:auto;color:var(--txs);white-space:pre;max-height:200px;overflow-y:auto}
+@media(max-width:480px){.acct-lbl{display:none}}
 </style>
 </head>
 <body>
@@ -426,8 +464,8 @@ select.st:focus{border-color:var(--ac)}
         <div class="ob-feat">
           <div class="ob-feat-icon">☁️</div>
           <div class="ob-feat-body">
-            <div class="ob-feat-title">100% Free, No Login</div>
-            <div class="ob-feat-desc">Data stays on your phone. Export a backup JSON to move between devices anytime.</div>
+            <div class="ob-feat-title">Free · Optional Cloud Sync</div>
+            <div class="ob-feat-desc">Works offline with data on your phone. Tap ☁ to sign in and sync across devices, or export a JSON backup.</div>
           </div>
         </div>
       </div>
@@ -531,6 +569,7 @@ select.st:focus{border-color:var(--ac)}
 <header>
   <div class="logo">CineVault <small>Watchlist</small></div>
   <div class="hbtns">
+    <button class="hbtn acct" id="acctBtn" onclick="openAccount()" title="Cloud sync (optional)"><span class="sync-dot" id="syncDot"></span><span>☁</span><span class="acct-lbl" id="acctLbl">Sign in</span></button>
     <button class="hbtn" onclick="exportData()">⬆ Export</button>
     <button class="hbtn" onclick="openImport()">⬇ Import</button>
   </div>
@@ -596,6 +635,9 @@ select.st:focus{border-color:var(--ac)}
 </nav>
 
 <div class="toast" id="toast"></div>
+
+<!-- Account / cloud sync modal -->
+<div class="ov" id="acctOv"><div class="modal"><div id="acctBody"></div></div></div>
 
 <!-- Backup nudge toast — shown after adding several items in one session -->
 <div class="nudge-toast" id="nudgeToast">
@@ -737,8 +779,10 @@ function openDB(){
   });
 }
 const dbGetAll=s=>new Promise((res,rej)=>{const r=db.transaction(s,'readonly').objectStore(s).getAll();r.onsuccess=()=>res(r.result);r.onerror=e=>rej(e.target.error)});
-const dbPut=(s,item)=>new Promise((res,rej)=>{const r=db.transaction(s,'readwrite').objectStore(s).put(item);r.onsuccess=()=>res();r.onerror=e=>rej(e.target.error)});
-const dbDel=(s,key)=>new Promise((res,rej)=>{const r=db.transaction(s,'readwrite').objectStore(s).delete(key);r.onsuccess=()=>res();r.onerror=e=>rej(e.target.error)});
+const dbPutRaw=(s,item)=>new Promise((res,rej)=>{const r=db.transaction(s,'readwrite').objectStore(s).put(item);r.onsuccess=()=>res();r.onerror=e=>rej(e.target.error)});
+const dbPut=async(s,item)=>{item._u=Date.now();await dbPutRaw(s,item);const t=getTombs(),k=s+'|'+(s===STORE?item.id+'|'+item.type:item.id);if(t[k]){delete t[k];saveTombs(t);}scheduleSync();};
+const dbDelRaw=(s,key)=>new Promise((res,rej)=>{const r=db.transaction(s,'readwrite').objectStore(s).delete(key);r.onsuccess=()=>res();r.onerror=e=>rej(e.target.error)});
+const dbDel=async(s,key)=>{await dbDelRaw(s,key);const t=getTombs();t[s+'|'+(Array.isArray(key)?key.join('|'):key)]=Date.now();saveTombs(t);scheduleSync();};
 
 async function loadAll(){
   list=await dbGetAll(STORE);list.sort((a,b)=>b.added_at-a.added_at);
@@ -1708,6 +1752,7 @@ function onBulkAdded(count) {
 }
 
 function showNudgeToast(total, justAdded) {
+  if (cloudProtected()) return; // already safe in the cloud
   // Don't nudge if they exported in the last 30 minutes
   const lastExport = parseInt(localStorage.getItem('cv_last_export') || '0');
   if (Date.now() - lastExport < 30 * 60 * 1000) return;
@@ -1744,6 +1789,7 @@ const BACKUP_INTERVAL_DAYS = 7;  // remind every 7 days
 const MS_PER_DAY = 86400000;
 
 function checkBackupReminder() {
+  if (cloudProtected()) return; // already safe in the cloud
   const lastExport    = parseInt(localStorage.getItem('cv_last_export')    || '0');
   const lastDismissed = parseInt(localStorage.getItem('cv_reminder_snoozed') || '0');
   const now = Date.now();
@@ -1787,6 +1833,458 @@ function exportAndDismiss() {
   dismissBackupBanner();  // snooze the banner
 }
 
+// ══ CLOUD SYNC (Supabase) ═════════════════════════════════
+// Optional: paste your project values here, OR leave them empty and enter them in the app (☁ button).
+// Only ever use the ANON / PUBLISHABLE key here — never the service_role / secret key.
+const SUPABASE_URL = '';
+const SUPABASE_ANON_KEY = '';
+const SB_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+const CV_TABLE = 'cv_records';
+
+let sb = null, cvUser = null;
+let _syncing = false, _syncAgain = false, _syncTimer = null, _lastSyncAt = 0;
+let _syncState = 'unconfigured', _syncMsg = '';
+let _acctMode = '', _authTab = 'in', _libFailed = false;
+let _cvResolveReady;
+const _cvReady = new Promise(r => { _cvResolveReady = r; });
+
+const cvEl = id => document.getElementById(id);
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const CV_SQL = `create table if not exists public.cv_records (
+  user_id    uuid    not null default auth.uid() references auth.users(id) on delete cascade,
+  store      text    not null,
+  key        text    not null,
+  data       jsonb   not null default '{}'::jsonb,
+  updated_at bigint  not null,
+  deleted    boolean not null default false,
+  primary key (user_id, store, key)
+);
+
+alter table public.cv_records enable row level security;
+
+drop policy if exists "cv select own" on public.cv_records;
+drop policy if exists "cv insert own" on public.cv_records;
+drop policy if exists "cv update own" on public.cv_records;
+drop policy if exists "cv delete own" on public.cv_records;
+
+create policy "cv select own" on public.cv_records for select using (auth.uid() = user_id);
+create policy "cv insert own" on public.cv_records for insert with check (auth.uid() = user_id);
+create policy "cv update own" on public.cv_records for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "cv delete own" on public.cv_records for delete using (auth.uid() = user_id);`;
+
+// ── config ────────────────────────────────────────────────
+function sbConfig() {
+  return {
+    url: (SUPABASE_URL || localStorage.getItem('cv_sb_url') || '').trim().replace(/\/+$/, ''),
+    key: (SUPABASE_ANON_KEY || localStorage.getItem('cv_sb_key') || '').trim()
+  };
+}
+// Returns '' if OK, otherwise a human-readable problem. Blocks secret keys from ever being used in the browser.
+function sbCheck(url, key) {
+  if (!/^https:\/\/[^\s\/]+$/i.test(url)) return 'Project URL should look like https://abcdxyz.supabase.co';
+  if (/^sb_secret_/i.test(key)) return 'That is a SECRET key. Never put it in a web page — use the anon / publishable key.';
+  if (key.split('.').length === 3) {
+    try {
+      const p = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (p.role === 'service_role') return 'That is the service_role key — it bypasses all security. Use the anon key instead.';
+    } catch (e) {}
+  } else if (!/^sb_publishable_/i.test(key)) {
+    return 'Key looks wrong — copy the anon (public) key from Project Settings → API.';
+  }
+  return '';
+}
+
+// ── local bookkeeping ─────────────────────────────────────
+const getTombs = () => { try { return JSON.parse(localStorage.getItem('cv_tombs') || '{}'); } catch (e) { return {}; } };
+const saveTombs = t => { try { localStorage.setItem('cv_tombs', JSON.stringify(t)); } catch (e) {} };
+const recU = r => r._u || r.added_at || r.created_at || 1;
+
+// <cvPlan>
+// Pure merge planner (no I/O). local: [{store,key,rec,u}], remote: [{store,key,data,updated_at,deleted}], tombs: {'store|key': ts}
+function cvPlan(local, remote, tombs) {
+  const L = new Map(local.map(l => [l.store + '|' + l.key, l]));
+  const R = new Map(remote.map(r => [r.store + '|' + r.key, r]));
+  const putLocal = [], delLocal = [], push = [], doneTombs = [];
+  const pushLocal = l => push.push({ store: l.store, key: l.key, data: { ...l.rec, _u: l.u }, updated_at: l.u, deleted: false });
+
+  for (const [k, r] of R) {
+    const l = L.get(k), t = tombs[k] || 0, ru = Number(r.updated_at) || 0;
+    if (r.deleted) {
+      if (l) { if (l.u <= ru) delLocal.push(l); else pushLocal(l); }
+      if (t && t <= ru) doneTombs.push(k);
+    } else if (!l) {
+      if (t && t > ru) push.push({ store: r.store, key: r.key, data: {}, updated_at: t, deleted: true });
+      else putLocal.push({ store: r.store, key: r.key, data: r.data, u: ru });
+    } else if (ru > l.u) {
+      putLocal.push({ store: r.store, key: r.key, data: r.data, u: ru });
+    } else if (l.u > ru) {
+      pushLocal(l);
+    }
+  }
+  for (const [k, l] of L) if (!R.has(k)) pushLocal(l);
+  for (const k of Object.keys(tombs)) if (!R.has(k) && !L.has(k)) doneTombs.push(k);
+  return { putLocal, delLocal, push, doneTombs };
+}
+// </cvPlan>
+
+// ── sync status ───────────────────────────────────────────
+function setSync(state, msg = '') {
+  _syncState = state; _syncMsg = msg;
+  const dot = cvEl('syncDot'), lbl = cvEl('acctLbl'), btn = cvEl('acctBtn');
+  if (!dot) return;
+  dot.className = 'sync-dot ' + state;
+  const labels = { syncing: 'Syncing…', ok: 'Synced', error: 'Sync error', offline: 'Offline' };
+  lbl.textContent = cvUser ? (labels[state] || 'Account') : (state === 'unconfigured' || state === 'nolib' ? 'Cloud' : 'Sign in');
+  btn.title = cvUser ? ('Signed in as ' + cvUser.email + (msg ? ' — ' + msg : '')) : 'Cloud sync (optional)';
+  updateAcctStatus();
+}
+function updateAcctStatus() {
+  const s = cvEl('acctStatus'), l = cvEl('acctLast');
+  if (s) {
+    const map = { syncing: '⟳ Syncing…', ok: '✓ Up to date', offline: 'Offline — will retry', error: '⚠ ' + (_syncMsg || 'Error') };
+    s.textContent = map[_syncState] || 'Ready';
+  }
+  if (l) {
+    const t = parseInt(localStorage.getItem('cv_last_sync') || '0');
+    l.textContent = t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Never';
+  }
+}
+function cloudProtected() {
+  return localStorage.getItem('cv_cloud_on') === '1' &&
+    Date.now() - parseInt(localStorage.getItem('cv_last_sync') || '0') < 172800000;
+}
+function friendlySyncErr(e) {
+  const m = String((e && (e.message || e.error_description)) || e || '');
+  if (e && (e.code === 'PGRST205' || e.code === '42P01') || /cv_records/.test(m) && /(schema cache|does not exist)/i.test(m))
+    return 'Cloud table missing — run the setup SQL in Supabase';
+  if (/JWT|401|expired/i.test(m)) return 'Session expired — please sign in again';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Can’t reach Supabase — check your connection';
+  return m || 'Unknown error';
+}
+
+// ── sync engine ───────────────────────────────────────────
+function scheduleSync(ms = 2500) {
+  if (!sb || !cvUser) return;
+  clearTimeout(_syncTimer);
+  _syncTimer = setTimeout(() => syncNow(), ms);
+}
+
+async function syncNow(manual) {
+  if (!sb || !cvUser) return;
+  if (_syncing) { _syncAgain = true; return; }
+  if (!navigator.onLine) { setSync('offline'); if (manual) toast('Offline — will sync when you reconnect', 'err'); return; }
+  _syncing = true; setSync('syncing');
+  try {
+    await _cvReady;
+    // 1. pull everything for this user (paged)
+    const remote = []; let from = 0;
+    while (true) {
+      const { data, error } = await sb.from(CV_TABLE).select('store,key,data,updated_at,deleted')
+        .eq('user_id', cvUser.id).order('store').order('key').range(from, from + 999);
+      if (error) throw error;
+      remote.push(...data);
+      if (data.length < 1000) break;
+      from += 1000;
+    }
+    // 2. snapshot local
+    const local = [];
+    list.forEach(r => local.push({ store: STORE, key: r.id + '|' + r.type, rec: r, u: recU(r) }));
+    cvLists.forEach(r => local.push({ store: LSTORE, key: r.id, rec: r, u: recU(r) }));
+    cvListItems.forEach(r => local.push({ store: LISTORE, key: r.id, rec: r, u: recU(r) }));
+    // 3. plan + apply to this device
+    const plan = cvPlan(local, remote, getTombs());
+    for (const p of plan.putLocal) await cvApplyPut(p);
+    for (const l of plan.delLocal) await cvApplyDel(l);
+    if (plan.putLocal.length || plan.delLocal.length) cvRefreshAll();
+    // 4. push to cloud (batches)
+    if (plan.push.length) {
+      const rows = plan.push.map(p => ({ user_id: cvUser.id, store: p.store, key: p.key, data: p.data, updated_at: p.updated_at, deleted: !!p.deleted }));
+      for (let i = 0; i < rows.length; i += 200) {
+        const { error } = await sb.from(CV_TABLE).upsert(rows.slice(i, i + 200), { onConflict: 'user_id,store,key' });
+        if (error) throw error;
+      }
+    }
+    // 5. tidy tombstones that are now reflected in the cloud
+    const t = getTombs();
+    plan.doneTombs.forEach(k => delete t[k]);
+    plan.push.filter(p => p.deleted).forEach(p => delete t[p.store + '|' + p.key]);
+    saveTombs(t);
+
+    _lastSyncAt = Date.now();
+    localStorage.setItem('cv_last_sync', String(_lastSyncAt));
+    setSync('ok');
+    const down = plan.putLocal.length + plan.delLocal.length, up = plan.push.length;
+    if (manual || down || up) toast(`☁ Synced · ${down} down · ${up} up`, 'ok');
+  } catch (e) {
+    console.error('Sync error:', e);
+    setSync('error', friendlySyncErr(e));
+    if (manual) toast('☁ ' + friendlySyncErr(e), 'err');
+  } finally {
+    _syncing = false;
+    if (_syncAgain) { _syncAgain = false; scheduleSync(400); }
+  }
+}
+
+async function cvApplyPut(p) {
+  const rec = { ...p.data, _u: p.u };
+  if (rec.id == null) return;
+  if (p.store === STORE) {
+    if (!rec.type) return;
+    const i = list.findIndex(w => w.id === rec.id && w.type === rec.type);
+    if (i >= 0) list[i] = rec; else list.push(rec);
+  } else if (p.store === LSTORE) {
+    const i = cvLists.findIndex(x => x.id === rec.id);
+    if (i >= 0) cvLists[i] = rec; else cvLists.push(rec);
+  } else if (p.store === LISTORE) {
+    const i = cvListItems.findIndex(x => x.id === rec.id);
+    if (i >= 0) cvListItems[i] = rec; else cvListItems.push(rec);
+  } else return;
+  await dbPutRaw(p.store, rec);
+}
+async function cvApplyDel(l) {
+  if (l.store === STORE) {
+    list = list.filter(w => !(w.id === l.rec.id && w.type === l.rec.type));
+    await dbDelRaw(STORE, [l.rec.id, l.rec.type]);
+  } else if (l.store === LSTORE) {
+    cvLists = cvLists.filter(x => x.id !== l.rec.id);
+    await dbDelRaw(LSTORE, l.rec.id);
+  } else if (l.store === LISTORE) {
+    cvListItems = cvListItems.filter(x => x.id !== l.rec.id);
+    await dbDelRaw(LISTORE, l.rec.id);
+  }
+}
+function cvRefreshAll() {
+  list.sort((a, b) => (b.added_at || 0) - (a.added_at || 0));
+  cvLists.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+  updateStats(); render(); renderLists();
+  if (curListId) {
+    if (cvLists.find(l => l.id === curListId)) renderDetail(); else goBack();
+  }
+}
+async function wipeLocal() {
+  for (const s of [STORE, LSTORE, LISTORE]) {
+    await new Promise(res => { const r = db.transaction(s, 'readwrite').objectStore(s).clear(); r.onsuccess = r.onerror = () => res(); });
+  }
+  list = []; cvLists = []; cvListItems = []; saveTombs({});
+  updateStats(); render(); renderLists();
+}
+async function handleAccountSwitch(user) {
+  const last = localStorage.getItem('cv_last_uid');
+  if (last && last !== user.id && (list.length || cvLists.length || cvListItems.length)) {
+    const wipe = confirm('This device still holds data from a different CineVault account.\n\nOK = remove it and load THIS account\'s data\nCancel = merge it into this account');
+    if (wipe) await wipeLocal();
+  }
+  localStorage.setItem('cv_last_uid', user.id);
+}
+
+// ── auth ──────────────────────────────────────────────────
+async function onAuth(event, session) {
+  cvUser = (session && session.user) || null;
+  if (event === 'PASSWORD_RECOVERY') { _acctMode = 'recovery'; openAccount(); return; }
+  if (!cvUser) {
+    localStorage.removeItem('cv_cloud_on');
+    setSync('signedout');
+    if (cvEl('acctOv').classList.contains('open')) renderAccount();
+    return;
+  }
+  localStorage.setItem('cv_cloud_on', '1');
+  setSync(_syncState === 'syncing' ? 'syncing' : 'idle');
+  if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+    await _cvReady;
+    await handleAccountSwitch(cvUser);
+    if (Date.now() - _lastSyncAt > 30000) syncNow();
+  }
+  if (cvEl('acctOv').classList.contains('open') && _acctMode !== 'recovery') renderAccount();
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error('lib'));
+    document.head.appendChild(s);
+  });
+}
+function initCloud() {
+  const { url, key } = sbConfig();
+  if (!url || !key) { setSync('unconfigured'); return; }
+  const bad = sbCheck(url, key);
+  if (bad) { setSync('error', bad); return; }
+  setSync('signedout');
+  loadScript(SB_LIB).then(() => {
+    sb = window.supabase.createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    // (callbacks must not await other Supabase calls directly — defer them)
+    sb.auth.onAuthStateChange((event, session) => { setTimeout(() => onAuth(event, session), 0); });
+    if (cvEl('acctOv').classList.contains('open')) renderAccount();
+  }).catch(() => {
+    _libFailed = true; setSync('nolib');
+    if (cvEl('acctOv').classList.contains('open')) renderAccount();
+  });
+}
+
+function setAuthTab(t) {
+  const e = (cvEl('acctEmail') || {}).value || '';
+  _authTab = t; renderAccount();
+  if (cvEl('acctEmail')) cvEl('acctEmail').value = e;
+}
+function friendlyAuthErr(e) {
+  const m = String((e && e.message) || e || '');
+  if (/Invalid login credentials/i.test(m)) return 'Wrong email or password';
+  if (/Email not confirmed/i.test(m)) return 'Confirm your email first — check your inbox';
+  if (/already registered/i.test(m)) return 'Account already exists — switch to Sign in';
+  if (/rate limit|too many/i.test(m)) return 'Too many attempts — wait a minute and retry';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Can’t reach Supabase — check your connection';
+  return m || 'Something went wrong';
+}
+function authNotice(msg, ok) {
+  const e = cvEl('acctErr'); if (!e) return;
+  e.style.color = ok ? 'var(--fn-tx)' : '#ff6a6a'; e.textContent = msg;
+}
+async function acctSubmit() {
+  if (!sb) return;
+  const email = cvEl('acctEmail').value.trim(), pw = cvEl('acctPass').value;
+  authNotice('');
+  if (!/^\S+@\S+\.\S+$/.test(email)) { authNotice('Enter a valid email'); return; }
+  if (pw.length < 6) { authNotice('Password must be at least 6 characters'); return; }
+  const btn = cvEl('acctGo'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Please wait…';
+  try {
+    if (_authTab === 'up') {
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
+      if (error) throw error;
+      if (data.session) { toast('✅ Account created', 'ok'); closeAccount(); }
+      else authNotice('📧 Check your inbox and tap the confirmation link, then sign in here.', true);
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+      if (error) throw error;
+      toast('✅ Signed in', 'ok'); closeAccount();
+    }
+  } catch (e) { authNotice(friendlyAuthErr(e)); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+async function acctForgot() {
+  const email = (cvEl('acctEmail').value || '').trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) { authNotice('Type your email above first'); return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) authNotice(friendlyAuthErr(error)); else authNotice('📧 Reset link sent — open it on this device.', true);
+}
+async function acctSetNewPassword() {
+  const pw = cvEl('acctNewPass').value;
+  if (pw.length < 6) { authNotice('Password must be at least 6 characters'); return; }
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) { authNotice(friendlyAuthErr(error)); return; }
+  _acctMode = ''; toast('✅ Password updated', 'ok'); renderAccount();
+}
+async function acctSignOut() {
+  if (!confirm('Sign out? Your data stays on this device and safe in the cloud.')) return;
+  try { await syncNow(); } catch (e) {}
+  await sb.auth.signOut();
+  closeAccount(); toast('Signed out');
+}
+function saveSbConfig() {
+  const url = cvEl('sbUrl').value.trim().replace(/\/+$/, ''), key = cvEl('sbKey').value.trim();
+  const bad = sbCheck(url, key), err = cvEl('sbErr');
+  if (bad) { err.textContent = bad; return; }
+  localStorage.setItem('cv_sb_url', url); localStorage.setItem('cv_sb_key', key);
+  location.reload();
+}
+function disconnectSb() {
+  if (!confirm('Disconnect this Supabase project from the app? Your data on this device is kept.')) return;
+  localStorage.removeItem('cv_sb_url'); localStorage.removeItem('cv_sb_key');
+  localStorage.removeItem('cv_cloud_on'); localStorage.removeItem('cv_last_uid');
+  const done = () => location.reload();
+  if (sb) sb.auth.signOut().then(done, done); else done();
+}
+async function copySql() {
+  try { await navigator.clipboard.writeText(CV_SQL); toast('📋 SQL copied', 'ok'); }
+  catch (e) {
+    const r = document.createRange(); r.selectNodeContents(cvEl('sqlPre'));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Select & copy the SQL manually', 'err');
+  }
+}
+
+// ── account modal ─────────────────────────────────────────
+function openAccount() { renderAccount(); cvEl('acctOv').classList.add('open'); }
+function closeAccount() { if (_acctMode === 'recovery') _acctMode = ''; cvEl('acctOv').classList.remove('open'); }
+function accountMode() {
+  if (_acctMode === 'recovery') return 'recovery';
+  const { url, key } = sbConfig();
+  if (!url || !key) return 'setup';
+  if (sbCheck(url, key)) return 'badcfg';
+  if (_libFailed) return 'nolib';
+  if (!sb) return 'loading';
+  return cvUser ? 'account' : 'auth';
+}
+function renderAccount() {
+  const m = accountMode();
+  const head = (t, sub) => `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">${t}</h3><button class="list-card-del" onclick="closeAccount()" style="padding:2px 8px">✕</button></div>${sub ? `<p>${sub}</p>` : ''}`;
+  let h = '';
+  if (m === 'setup' || m === 'badcfg') {
+    const { url, key } = sbConfig();
+    h = head('☁ Cloud sync', 'Optional. Sign in to keep your watchlist and lists on every device. The app keeps working offline either way.') +
+      `<div class="acct-msg">Needs a free Supabase project. Paste its <b>Project URL</b> and <b>anon (public) key</b> from Project Settings → API.</div>
+      <input type="url" id="sbUrl" placeholder="https://xxxx.supabase.co" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escHtml(url)}">
+      <input type="text" id="sbKey" placeholder="anon / publishable key" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escHtml(key)}">
+      <div class="acct-err" id="sbErr">${m === 'badcfg' ? escHtml(sbCheck(url, key)) : ''}</div>
+      <button class="acct-primary" onclick="saveSbConfig()">Save &amp; connect</button>
+      <details class="acct-sql"><summary>First-time Supabase setup (steps + SQL)</summary>
+        <ol>
+          <li>Create a free project at supabase.com</li>
+          <li><b>SQL Editor</b> → paste the SQL below → Run</li>
+          <li><b>Authentication → URL Configuration</b>: set <i>Site URL</i> to your GitHub Pages address</li>
+          <li>Optional: <b>Authentication → Providers → Email</b> → turn off “Confirm email” for instant sign-up</li>
+          <li>Copy the URL and anon key into the boxes above</li>
+        </ol>
+        <pre class="acct-pre" id="sqlPre">${escHtml(CV_SQL)}</pre>
+        <button class="acct-link" onclick="copySql()">📋 Copy SQL</button>
+      </details>`;
+  } else if (m === 'loading') {
+    h = head('☁ Cloud sync') + '<div class="acct-msg">Loading the sign-in library…</div>';
+  } else if (m === 'nolib') {
+    h = head('☁ Cloud sync') + `<div class="acct-msg">Couldn’t load the sign-in library — you may be offline. The app still works fully; sync resumes once you’re back online.</div><button class="acct-primary" onclick="location.reload()">Retry</button>`;
+  } else if (m === 'recovery') {
+    h = head('🔑 Set a new password') +
+      `<input type="password" id="acctNewPass" placeholder="New password (min 6 chars)" autocomplete="new-password">
+      <div class="acct-err" id="acctErr"></div>
+      <button class="acct-primary" onclick="acctSetNewPassword()">Update password</button>`;
+  } else if (m === 'auth') {
+    h = head('☁ Cloud sync', 'Sign in to sync your watchlist and lists across devices.') +
+      `<div class="acct-seg"><button class="${_authTab === 'in' ? 'on' : ''}" onclick="setAuthTab('in')">Sign in</button><button class="${_authTab === 'up' ? 'on' : ''}" onclick="setAuthTab('up')">Create account</button></div>
+      <form onsubmit="acctSubmit();return false">
+        <input type="email" id="acctEmail" placeholder="Email" autocomplete="email" autocapitalize="off" spellcheck="false">
+        <input type="password" id="acctPass" placeholder="Password (min 6 chars)" autocomplete="${_authTab === 'up' ? 'new-password' : 'current-password'}">
+        <div class="acct-err" id="acctErr"></div>
+        <button type="submit" class="acct-primary" id="acctGo">${_authTab === 'up' ? 'Create account' : 'Sign in'}</button>
+      </form>
+      ${_authTab === 'in' ? '<button class="acct-link" onclick="acctForgot()">Forgot password?</button>' : ''}
+      <div class="acct-msg">No account needed to use CineVault — this only adds cloud backup &amp; sync.</div>`;
+  } else {
+    h = head('☁ Your account') +
+      `<div class="acct-card">
+        <div class="acct-row"><span>Signed in as</span><span>${escHtml(cvUser.email || '')}</span></div>
+        <div class="acct-row"><span>Status</span><span id="acctStatus"></span></div>
+        <div class="acct-row"><span>Last sync</span><span id="acctLast"></span></div>
+        <div class="acct-row"><span>On this device</span><span>${list.length} items · ${cvLists.length} lists</span></div>
+      </div>
+      <button class="acct-primary" onclick="syncNow(true)">⟳ Sync now</button>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="mcancel" style="flex:1" onclick="acctSignOut()">Sign out</button></div>
+      <div class="acct-msg" style="margin-top:12px">Changes sync automatically a few seconds after you make them. Signing out keeps your data on this device.</div>
+      ${SUPABASE_URL ? '' : '<button class="acct-link" onclick="disconnectSb()">Disconnect this Supabase project</button>'}`;
+  }
+  cvEl('acctBody').innerHTML = h;
+  updateAcctStatus();
+}
+
+window.addEventListener('online', () => {
+  if (_libFailed && !sb) { _libFailed = false; initCloud(); } else scheduleSync(500);
+});
+window.addEventListener('offline', () => { if (cvUser) setSync('offline'); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && cvUser && Date.now() - _lastSyncAt > 60000) syncNow();
+});
+initCloud();
+
+
 // ══ ONBOARDING ════════════════════════════════════════════
 let _obStep = 1;
 
@@ -1823,6 +2321,7 @@ function finishOnboarding() {
 const _origLoadAll = loadAll;
 loadAll = async function() {
   await _origLoadAll();
+  _cvResolveReady();
   initOnboarding();
   // Only run backup check if user has already seen onboarding (not a first visit)
   if (localStorage.getItem('cv_onboarded')) {
